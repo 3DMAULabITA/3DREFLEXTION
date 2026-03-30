@@ -1,0 +1,349 @@
+# =============================================================================
+# norms.yaml — Soglie normative per la valutazione automatica dei risultati
+#
+# Codifica le principali normative di riferimento per il rilievo
+# architettonico e la diagnostica del patrimonio costruito.
+# Ogni workflow è associato a una o più norme con soglie quantitative.
+#
+# Normative di riferimento:
+#   - UNI 11182:2006  — Beni culturali, materiale lapideo
+#   - UNI EN ISO 17123 — Precisione degli strumenti di misura
+#   - GeRMA           — Specifiche per il rilievo metrico architettonico
+#   - USIBD LOA       — Level of Accuracy per Scan-to-BIM
+#   - PAS 1192        — BIM information requirements
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# WF-01: Confronto C2C multi-temporale
+# Riferimento: UNI 11182, GeRMA classe di accuratezza
+# ---------------------------------------------------------------------------
+WF-01:
+  norms:
+    - code: "UNI 11182:2006"
+      description: "Beni culturali — materiale lapideo naturale e artificiale"
+      thresholds:
+        - metric: "mean_distance"
+          label: "Distanza media C2C"
+          unit: "mm"
+          class_I:   { max: 1.0,  label: "Classe I — Alta precisione" }
+          class_II:  { max: 3.0,  label: "Classe II — Precisione standard" }
+          class_III: { max: 10.0, label: "Classe III — Precisione ridotta" }
+        - metric: "std_deviation"
+          label: "Deviazione standard"
+          unit: "mm"
+          class_I:   { max: 0.5,  label: "Classe I" }
+          class_II:  { max: 2.0,  label: "Classe II" }
+          class_III: { max: 5.0,  label: "Classe III" }
+    - code: "GeRMA 2022"
+      description: "Linee guida per il rilievo metrico architettonico"
+      thresholds:
+        - metric: "mean_distance"
+          label: "Variazione superficiale significativa"
+          unit: "mm"
+          warning:  { min: 3.0,  label: "Variazione rilevante — verificare cause" }
+          critical: { min: 10.0, label: "Variazione critica — intervento consigliato" }
+  interpretation_context: >
+    Il confronto multi-temporale quantifica le variazioni geometriche superficiali
+    tra due epoche di acquisizione. Le distanze C2C sono espresse in millimetri.
+    Valori elevati indicano potenziale degrado, deformazione strutturale o
+    variazione dovuta all'intervento. La classe di accuratezza si riferisce
+    alla precisione dello strumento di acquisizione, non alla variazione rilevata.
+
+# ---------------------------------------------------------------------------
+# WF-02: Estrazione sezione
+# Riferimento: GeRMA, tolleranze grafiche per elaborati metrici
+# ---------------------------------------------------------------------------
+WF-02:
+  norms:
+    - code: "GeRMA 2022"
+      description: "Specifiche per elaborati metrici da nuvola di punti"
+      thresholds:
+        - metric: "point_count"
+          label: "Numero di punti nella sezione"
+          unit: "punti"
+          warning:  { min: 100,  label: "Sezione poco densa — aumentare spessore slice" }
+          critical: { min: 10,   label: "Sezione vuota o quasi — verificare quota" }
+    - code: "UNI EN ISO 7519"
+      description: "Disegno tecnico — convenzioni per sezioni"
+      thresholds:
+        - metric: "thickness"
+          label: "Spessore di taglio raccomandato"
+          unit: "m"
+          suggested: { min: 0.02, max: 0.10,
+                       label: "Spessore ottimale per sezioni architettoniche" }
+  interpretation_context: >
+    La sezione estratta rappresenta i punti della nuvola compresi nel piano
+    di taglio. Lo spessore influenza la densità e la leggibilità del profilo.
+    Per elaborati di rilievo architettonico si raccomanda uno spessore
+    tra 2 e 10 cm in funzione della scala di rappresentazione.
+
+# ---------------------------------------------------------------------------
+# WF-03: Quality check densità
+# Riferimento: GeRMA specifiche di acquisizione
+# ---------------------------------------------------------------------------
+WF-03:
+  norms:
+    - code: "GeRMA 2022"
+      description: "Requisiti minimi di densità per il rilievo architettonico"
+      thresholds:
+        - metric: "density_below_threshold_percent"
+          label: "Percentuale di area sotto la soglia minima"
+          unit: "%"
+          acceptable: { max: 5.0,  label: "Copertura accettabile" }
+          warning:    { max: 20.0, label: "Lacune significative — integrare acquisizione" }
+          critical:   { min: 20.0, label: "Copertura insufficiente — rilevare nuovamente" }
+        - metric: "min_density"
+          label: "Densità minima raccomandata per elaborazione"
+          unit: "punti/m2"
+          facade_detail:  { min: 400,  label: "Dettaglio facciata (scala 1:20)" }
+          facade_standard: { min: 100,  label: "Facciata standard (scala 1:50)" }
+          overview:       { min: 25,   label: "Rilievo d'insieme (scala 1:100)" }
+  interpretation_context: >
+    La densità di acquisizione determina il livello di dettaglio recuperabile
+    dalla nuvola di punti. Valori insufficienti non permettono la rappresentazione
+    di dettagli architettonici a scala fine. La soglia va calibrata in funzione
+    della scala di restituzione prevista e del tipo di manufatto.
+
+# ---------------------------------------------------------------------------
+# WF-04 / WF-12: Segmentazione superfici (verticali/orizzontali)
+# Riferimento: nessuna norma specifica — interpretazione geometrica
+# ---------------------------------------------------------------------------
+WF-04:
+  norms:
+    - code: "Analisi geometrica"
+      description: "Criteri interpretativi per la segmentazione di superfici"
+      thresholds:
+        - metric: "segmented_points_percent"
+          label: "Percentuale di punti classificati come verticali"
+          unit: "%"
+          expected_range: { min: 20.0, max: 80.0,
+                            label: "Range atteso per edifici convenzionali" }
+  interpretation_context: >
+    La segmentazione separa le superfici verticali (pareti, facciate, colonne)
+    dalle superfici inclinate o orizzontali. La percentuale di punti verticali
+    dipende fortemente dalla tipologia dell'edificio e dall'angolo di acquisizione.
+    Valori fuori range possono indicare parametri di soglia angolare non calibrati.
+
+WF-12:
+  norms:
+    - code: "Analisi geometrica"
+      description: "Criteri interpretativi per superfici orizzontali"
+      thresholds:
+        - metric: "segmented_points_percent"
+          label: "Percentuale di punti classificati come orizzontali"
+          unit: "%"
+          expected_range: { min: 5.0, max: 40.0,
+                            label: "Range atteso per edifici convenzionali" }
+  interpretation_context: >
+    Le superfici orizzontali includono pavimenti, solai, coperture piane e
+    superfici di calpestio. La percentuale varia significativamente in base
+    alla tipologia del manufatto e alla presenza di superfici inclinate.
+
+# ---------------------------------------------------------------------------
+# WF-05: Sottocampionamento spaziale
+# Riferimento: GeRMA — gestione delle nuvole massive
+# ---------------------------------------------------------------------------
+WF-05:
+  norms:
+    - code: "GeRMA 2022"
+      description: "Gestione e ottimizzazione delle nuvole di punti"
+      thresholds:
+        - metric: "reduction_ratio"
+          label: "Rapporto di riduzione punti"
+          unit: "%"
+          acceptable: { max: 90.0, label: "Riduzione accettabile" }
+          warning:    { min: 90.0, label: "Riduzione eccessiva — verificare dettaglio residuo" }
+  interpretation_context: >
+    Il sottocampionamento riduce la densità mantenendo la distribuzione spaziale.
+    Un rapporto di riduzione elevato (>90%) potrebbe compromettere la
+    rappresentazione di dettagli architettonici fini. Verificare che il passo
+    scelto sia compatibile con la scala di restituzione prevista.
+
+# ---------------------------------------------------------------------------
+# WF-06: Filtro outlier SOR
+# Riferimento: pratiche standard di pre-processing
+# ---------------------------------------------------------------------------
+WF-06:
+  norms:
+    - code: "Best practice"
+      description: "Standard di pre-processing per nuvole da scanner terrestre"
+      thresholds:
+        - metric: "removed_points_percent"
+          label: "Percentuale di punti rimossi come outlier"
+          unit: "%"
+          normal:  { max: 2.0,  label: "Rimozione normale" }
+          warning: { max: 10.0, label: "Molti outlier — verificare qualità acquisizione" }
+          critical: { min: 10.0, label: "Numero anomalo di outlier — possibile problema strumentale" }
+  interpretation_context: >
+    Il filtro SOR rimuove punti statisticamente anomali rispetto alla distribuzione
+    locale. Una percentuale elevata di punti rimossi potrebbe indicare problemi
+    durante l'acquisizione (superfici riflettenti, disturbi ambientali, errori
+    di calibrazione dello strumento).
+
+# ---------------------------------------------------------------------------
+# WF-07: Allineamento ICP
+# Riferimento: UNI EN ISO 17123, precisione della registrazione
+# ---------------------------------------------------------------------------
+WF-07:
+  norms:
+    - code: "UNI EN ISO 17123-9"
+      description: "Strumenti ottici per rilevamento — scanner terrestri"
+      thresholds:
+        - metric: "icp_rms"
+          label: "RMS della registrazione ICP"
+          unit: "mm"
+          class_I:   { max: 2.0,  label: "Registrazione eccellente" }
+          class_II:  { max: 5.0,  label: "Registrazione accettabile" }
+          class_III: { max: 15.0, label: "Registrazione approssimativa" }
+          insufficient: { min: 15.0, label: "Registrazione insufficiente — ripetere" }
+  interpretation_context: >
+    Il valore RMS (Root Mean Square) misura l'errore residuo della registrazione ICP.
+    Valori bassi indicano un buon allineamento tra le nuvole. Se l'RMS supera i 15mm
+    è probabile che le nuvole abbiano una sovrapposizione insufficiente o che
+    il pre-allineamento iniziale fosse troppo approssimativo.
+
+# ---------------------------------------------------------------------------
+# WF-08: Rugosità superficiale
+# Riferimento: UNI 11182 — valutazione dello stato di conservazione
+# ---------------------------------------------------------------------------
+WF-08:
+  norms:
+    - code: "UNI 11182:2006"
+      description: "Valutazione dello stato di conservazione — alterazioni superficiali"
+      thresholds:
+        - metric: "mean_roughness"
+          label: "Rugosità media superficiale"
+          unit: "mm"
+          excellent:   { max: 0.5,  label: "Superficie integra — nessuna alterazione rilevante" }
+          good:        { max: 2.0,  label: "Superficie in buono stato — alterazioni minori" }
+          degraded:    { max: 5.0,  label: "Superficie degradata — monitoraggio consigliato" }
+          critical:    { min: 5.0,  label: "Degrado significativo — intervento conservativo valutare" }
+  interpretation_context: >
+    La rugosità misura la deviazione locale dei punti rispetto al piano locale adattivo.
+    E' un indicatore diretto dello stato di conservazione delle superfici lapidee
+    e intonacate. Valori elevati possono indicare erosione, fratturazione,
+    esfoliazione o depositi superficiali.
+
+# ---------------------------------------------------------------------------
+# WF-09: Curvatura
+# Riferimento: analisi morfologica — nessuna norma specifica
+# ---------------------------------------------------------------------------
+WF-09:
+  norms:
+    - code: "Analisi morfologica"
+      description: "Interpretazione della curvatura per superfici architettoniche"
+      thresholds:
+        - metric: "curvature_range"
+          label: "Range della curvatura rilevata"
+          unit: "1/m"
+          planar:    { max: 0.1,  label: "Superficie prevalentemente piana" }
+          curved:    { max: 1.0,  label: "Superficie moderatamente curva" }
+          complex:   { min: 1.0,  label: "Geometria complessa — volte, cupole, modanature" }
+  interpretation_context: >
+    La curvatura identifica le variazioni geometriche della superficie.
+    Valori prossimi a zero indicano superfici piane, valori elevati indicano
+    superfici fortemente curve. E' utile per distinguere elementi architettonici
+    (colonne, archi, volte) da superfici piane (pareti, pavimenti).
+
+# ---------------------------------------------------------------------------
+# WF-10: Feature geometriche multiscala
+# Riferimento: letteratura HBIM — classification features
+# ---------------------------------------------------------------------------
+WF-10:
+  norms:
+    - code: "Letteratura scientifica"
+      description: "Valori di riferimento per la classificazione HBIM"
+      thresholds:
+        - metric: "planarity_mean"
+          label: "Planarità media"
+          unit: "adimensionale [0-1]"
+          high_planar: { min: 0.8, label: "Superfici prevalentemente piane — pareti, solai" }
+          mixed:       { min: 0.5, label: "Mix di superfici piane e curve" }
+          complex:     { max: 0.5, label: "Geometria complessa — ornamenti, modanature" }
+  interpretation_context: >
+    I descrittori geometrici (planarità, sfericità, linearità, anisotropia)
+    caratterizzano la forma locale di ogni punto e sono utilizzati come
+    feature per la classificazione semantica automatica degli elementi
+    architettonici. Valori di planarità vicini a 1 indicano superfici piane.
+
+# ---------------------------------------------------------------------------
+# WF-11: Scan-to-BIM (C2M)
+# Riferimento: USIBD LOA, PAS 1192
+# ---------------------------------------------------------------------------
+WF-11:
+  norms:
+    - code: "USIBD LOA 2019"
+      description: "Level of Accuracy specification for 3D documentation"
+      thresholds:
+        - metric: "mean_distance"
+          label: "Deviazione media nuvola-modello BIM"
+          unit: "mm"
+          LOA10: { max: 50.0, label: "LOA 10 — Approssimato" }
+          LOA20: { max: 15.0, label: "LOA 20 — Bassa accuratezza" }
+          LOA30: { max: 5.0,  label: "LOA 30 — Media accuratezza (standard)" }
+          LOA40: { max: 1.5,  label: "LOA 40 — Alta accuratezza" }
+          LOA50: { max: 0.5,  label: "LOA 50 — Massima accuratezza" }
+        - metric: "max_distance"
+          label: "Deviazione massima nuvola-modello BIM"
+          unit: "mm"
+          acceptable: { max: 25.0, label: "Deviazione massima accettabile per LOA30" }
+    - code: "PAS 1192-2:2013"
+      description: "BIM information requirements — Specification for information"
+      thresholds:
+        - metric: "mean_distance"
+          label: "Tolleranza geometrica BIM"
+          unit: "mm"
+          structural: { max: 10.0, label: "Elementi strutturali" }
+          architectural: { max: 5.0, label: "Elementi architettonici" }
+          detail:     { max: 2.0,  label: "Dettagli e modanature" }
+  interpretation_context: >
+    La verifica Scan-to-BIM quantifica la distanza tra la geometria reale rilevata
+    e il modello BIM. Il LOA (Level of Accuracy) definisce la tolleranza accettabile
+    in funzione dell'uso previsto del modello. LOA30 (5mm) e' lo standard
+    per la maggior parte delle applicazioni di documentazione del patrimonio.
+
+# ---------------------------------------------------------------------------
+# WF-13: Rasterizzazione 2.5D
+# Riferimento: GeRMA — restituzione cartografica
+# ---------------------------------------------------------------------------
+WF-13:
+  norms:
+    - code: "GeRMA 2022"
+      description: "Specifiche per la restituzione cartografica da nuvola di punti"
+      thresholds:
+        - metric: "grid_step"
+          label: "Risoluzione della griglia raster"
+          unit: "m"
+          scale_20:  { max: 0.005, label: "Adatto a scala 1:20" }
+          scale_50:  { max: 0.010, label: "Adatto a scala 1:50" }
+          scale_100: { max: 0.020, label: "Adatto a scala 1:100" }
+          scale_200: { max: 0.050, label: "Adatto a scala 1:200" }
+  interpretation_context: >
+    La risoluzione della griglia deve essere compatibile con la scala di restituzione
+    prevista. Una griglia troppo grossolana perde dettaglio; una troppo fine produce
+    file di grandi dimensioni senza beneficio informativo. La regola generale
+    e' che il passo griglia non superi 1/500 della larghezza del foglio in scala.
+
+# Workflow senza specifiche normative quantitative
+WF-14:
+  norms:
+    - code: "Letteratura scientifica"
+      description: "Momenti geometrici — interpretazione qualitativa"
+      thresholds: []
+  interpretation_context: >
+    I momenti del primo ordine descrivono la distribuzione locale della massa
+    di punti. Sono usati principalmente come feature per classificazione
+    supervisionata. L'interpretazione quantitativa dipende dal contesto
+    applicativo specifico e dall'algoritmo di classificazione usato a valle.
+
+WF-15:
+  norms:
+    - code: "Visualizzazione scientifica"
+      description: "Mappa cromatica HSV degli orientamenti superficiali"
+      thresholds: []
+  interpretation_context: >
+    La codifica HSV degli orientamenti delle normali produce una mappa cromatica
+    dove ogni direzione corrisponde a un colore distinto. E' uno strumento
+    di visualizzazione e comunicazione scientifica, non un'analisi metrica.
+    L'interpretazione e' qualitativa: superfici dello stesso colore hanno
+    orientamenti simili nello spazio.

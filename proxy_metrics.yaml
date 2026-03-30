@@ -1,0 +1,365 @@
+WF-01:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il numero di iterazioni ICP determina la precisione della coregistrazione. La soglia max_distance
+    limita il calcolo C2C ai punti sufficientemente vicini (esclude outlier distanti non confrontabili). Un valore troppo
+    basso esclude zone con reale variazione geometrica, troppo alto include corrispondenze spurie.
+
+    '
+  optimizable_parameters:
+  - name: icp_iterations
+    type: int
+    initial_hint: Aumentare se RMS non converge, ridurre se gia' convergente
+    range:
+    - 20
+    - 200
+    step: 20
+  - name: max_distance
+    type: float
+    initial_hint: Aumentare se la nuvola ha aree molto variate, ridurre per escludere outlier lontani
+    range:
+    - 0.02
+    - 0.3
+    step: 0.01
+  proxy_metric:
+    primary:
+      name: icp_rms
+      description: RMS residuo della registrazione ICP (mm)
+      target: minimize
+      ideal_max: 5.0
+      unit: mm
+WF-03:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il raggio di calcolo della densità locale influenza la granularità dell''analisi. Raggio troppo piccolo:
+    valori instabili per acquisizioni non uniformi. Raggio troppo grande: homogenizza la distribuzione e nasconde le lacune
+    locali. Il target è massimizzare la varianza del campo scalare, che indica buona capacità discriminante tra zone ben coperte
+    e zone con lacune.
+
+    '
+  optimizable_parameters:
+  - name: density_radius
+    type: float
+    initial_hint: Aumentare su nuvole sparse, ridurre su nuvole dense per maggiore dettaglio
+    range:
+    - 0.05
+    - 0.5
+    step: 0.05
+  proxy_metric:
+    primary:
+      name: scalar_std
+      description: Deviazione standard del campo scalare di densità — misura la variabilità spaziale
+      target: maximize
+      unit: punti/m2
+WF-04:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'La pipeline multi-step richiede calibrazione coordinata di tre parametri. dip_min determina la permissivita''
+    angolare (troppo basso include superfici sub-verticali, troppo alto esclude pareti con fuoripiombo). normal_radius influenza
+    la stabilita'' delle normali (troppo piccolo = rumore, troppo grande = perde dettaglio geometrico locale). min_component_size
+    filtra i frammenti isolati: troppo alto elimina elementi architettonici reali, troppo basso lascia rumore residuo.
+
+    '
+  optimizable_parameters:
+  - name: dip_min
+    type: float
+    initial_hint: Aumentare se troppi punti non verticali vengono inclusi, ridurre se si perdono pareti
+    range:
+    - 60.0
+    - 88.0
+    step: 3.0
+  - name: normal_radius
+    type: float
+    initial_hint: Aumentare per superfici ruvide o irregolari, ridurre per superfici lisce
+    range:
+    - 0.05
+    - 0.5
+    step: 0.05
+  - name: min_component_size
+    type: int
+    initial_hint: Aumentare se rimangono frammenti isolati, ridurre se si perdono pareti piccole
+    range:
+    - 50
+    - 1000
+    step: 50
+  proxy_metric:
+    primary:
+      name: output_point_ratio
+      description: Percentuale di punti classificati come verticali rispetto all'input
+      target: range
+      min: 0.15
+      max: 0.7
+      unit: ratio
+WF-05:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il passo spaziale determina la densita'' residua dopo il sottocampionamento. Un passo troppo piccolo
+    non riduce sufficientemente la nuvola. Un passo troppo grande elimina troppi punti compromettendo i dettagli architettonici
+    fini. Il target e'' una riduzione del 50-90% mantenendo la distribuzione spaziale uniforme.
+
+    '
+  optimizable_parameters:
+  - name: spatial_step
+    type: float
+    initial_hint: Aumentare se la riduzione e' insufficiente, ridurre se si perdono troppi dettagli
+    range:
+    - 0.005
+    - 0.2
+    step: 0.005
+  proxy_metric:
+    primary:
+      name: reduction_ratio
+      description: Percentuale di punti rimossi rispetto all'input
+      target: range
+      min: 0.5
+      max: 0.9
+      unit: ratio
+WF-06:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il moltiplicatore std_ratio controlla l''aggressivita'' del filtro. Valori bassi rimuovono anche
+    punti legittimamente isolati (pareti lisce), valori alti lasciano rumore reale. Il numero di vicini influenza la robustezza
+    statistica locale. Il target e'' rimuovere solo i punti realmente anomali (0.5-8% del totale).
+
+    '
+  optimizable_parameters:
+  - name: std_ratio
+    type: float
+    initial_hint: Aumentare se si rimuovono troppi punti, ridurre se il rumore persiste
+    range:
+    - 0.5
+    - 3.0
+    step: 0.25
+  - name: neighbors
+    type: int
+    initial_hint: Aumentare su nuvole sparse per piu' robustezza statistica
+    range:
+    - 4
+    - 20
+    step: 2
+  proxy_metric:
+    primary:
+      name: removed_points_ratio
+      description: Percentuale di punti rimossi come outlier
+      target: range
+      min: 0.005
+      max: 0.08
+      unit: ratio
+WF-07:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'La percentuale di sovrapposizione inizia il processo ICP: una stima errata causa convergenza su un
+    minimo locale sbagliato. Il numero di iterazioni deve essere sufficiente per la convergenza ma non eccessivo (costo computazionale).
+    L''RMS residuo e'' la metrica diretta di qualita''.
+
+    '
+  optimizable_parameters:
+  - name: overlap
+    type: float
+    initial_hint: Aumentare se le nuvole hanno alta sovrapposizione, ridurre se hanno overlap limitato
+    range:
+    - 30.0
+    - 90.0
+    step: 10.0
+  - name: icp_iterations
+    type: int
+    initial_hint: Aumentare se l'RMS non converge, l'ottimale bilancia qualita' e tempo
+    range:
+    - 20
+    - 200
+    step: 20
+  proxy_metric:
+    primary:
+      name: icp_rms
+      description: RMS residuo della registrazione ICP (mm)
+      target: minimize
+      ideal_max: 5.0
+      unit: mm
+WF-08:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il raggio influenza la scala di analisi della rugosita''. Un raggio troppo piccolo cattura il rumore
+    strumentale invece della vera rugosita'' superficiale. Un raggio troppo grande media superfici diverse perdendo le variazioni
+    locali. Il target e'' massimizzare la varianza del campo scalare per distinguere zone omogenee da zone degradate.
+
+    '
+  optimizable_parameters:
+  - name: roughness_radius
+    type: float
+    initial_hint: Ridurre per dettagli fini, aumentare per analisi a scala piu' ampia
+    range:
+    - 0.01
+    - 0.2
+    step: 0.01
+  proxy_metric:
+    primary:
+      name: scalar_std
+      description: Deviazione standard del campo scalare di rugosita'
+      target: maximize
+      unit: m
+      description_note: 'Una std alta indica buona capacita'' discriminante tra zone lisce e ruvide. Una std troppo bassa
+        indica che il raggio e'' troppo grande (homogenizzazione) o troppo piccolo (solo rumore strumentale uniforme).
+
+        '
+WF-09:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il raggio di curvatura determina la scala geometrica analizzata. Piccolo: cattura microvariazioni
+    e rumore. Grande: identifica solo le variazioni morfologiche macroscopiche (volte, absidi, colonne). Per la documentazione
+    architettonica il target e'' il raggio che massimizza la discriminabilita'' tra elementi architettonici distinti.
+
+    '
+  optimizable_parameters:
+  - name: curvature_radius
+    type: float
+    initial_hint: Aumentare per identificare elementi architettonici a larga scala
+    range:
+    - 0.02
+    - 0.5
+    step: 0.02
+  proxy_metric:
+    primary:
+      name: scalar_std
+      description: Deviazione standard del campo scalare di curvatura
+      target: maximize
+      unit: 1/m
+WF-10:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il raggio dei feature determina la scala di analisi locale. Un raggio troppo piccolo produce feature
+    instabili sensibili al rumore. Troppo grande riduce la variabilita'' locale necessaria per distinguere elementi architettonici
+    diversi. Il target e'' massimizzare la varianza della planarità (proxy della separabilita'' delle classi semantiche).
+
+    '
+  optimizable_parameters:
+  - name: feature_radius
+    type: float
+    initial_hint: Calibrare in base alla dimensione degli elementi architettonici da classificare
+    range:
+    - 0.05
+    - 0.6
+    step: 0.05
+  proxy_metric:
+    primary:
+      name: scalar_std
+      description: Varianza della planarità — proxy della separabilita' delle classi
+      target: maximize
+      unit: adimensionale
+WF-12:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'L''angolo dip_max definisce la tolleranza per considerare una superficie orizzontale. Un valore troppo
+    alto include superfici inclinate (scale, rampe, tetti a falde). Troppo basso esclude pavimenti con lievi dislivelli o
+    deformazioni strutturali. min_component_size separa i solai reali (estesi) dai frammenti di arredo o oggetti sul pavimento.
+
+    '
+  optimizable_parameters:
+  - name: dip_max
+    type: float
+    initial_hint: Ridurre se si includono troppe superfici inclinate, aumentare se si perdono solai deformati
+    range:
+    - 5.0
+    - 35.0
+    step: 3.0
+  - name: normal_radius
+    type: float
+    initial_hint: Aumentare per superfici ruvide, ridurre per superfici lisce
+    range:
+    - 0.05
+    - 0.5
+    step: 0.05
+  - name: min_component_size
+    type: int
+    initial_hint: Aumentare se rimangono frammenti di oggetti, ridurre se si perdono aree piccole
+    range:
+    - 50
+    - 1000
+    step: 50
+  proxy_metric:
+    primary:
+      name: output_point_ratio
+      description: Percentuale di punti classificati come orizzontali rispetto all'input
+      target: range
+      min: 0.05
+      max: 0.4
+      unit: ratio
+WF-16:
+  optimizable: true
+  max_iterations: 6
+  scientific_rationale: 'Il parametro critico e'' curvature_min: troppo basso include le pareti piane (curvatura ~ 0 ma non
+    esattamente 0 per via del rumore), troppo alto esclude colonne di grande diametro. La regola empirica e'' curvature_min
+    ≈ 1/raggio_max_atteso. curvature_radius deve essere inferiore al raggio delle colonne per misurare la curvatura locale
+    correttamente. Il range atteso di punti colonna e'' 2-25% della nuvola (molto inferiore alle pareti).
+
+    '
+  optimizable_parameters:
+  - name: curvature_min
+    type: float
+    initial_hint: Abbassare se le colonne vengono perse, alzare se le pareti contamineranno il risultato
+    range:
+    - 0.5
+    - 8.0
+    step: 0.25
+  - name: curvature_radius
+    type: float
+    initial_hint: 'Deve essere < raggio colonna atteso: ridurre se le colonne sono sottili'
+    range:
+    - 0.05
+    - 0.4
+    step: 0.05
+  - name: dip_min
+    type: float
+    initial_hint: Abbassare leggermente se le colonne inclinate vengono perse
+    range:
+    - 55.0
+    - 85.0
+    step: 5.0
+  proxy_metric:
+    primary:
+      name: output_point_ratio
+      description: Percentuale di punti classificati come colonne rispetto all'input
+      target: range
+      min: 0.02
+      max: 0.25
+      unit: ratio
+WF-17:
+  optimizable: false
+  max_iterations: 6
+  scientific_rationale: 'Il range [dip_min, dip_max] deve essere calibrato sulla tipologia della volta. Volta a botte: dip_min=30,
+    dip_max=70. Cupola: dip_min=10, dip_max=80. curvature_min e'' il secondo discriminante critico: separa le volte (curvatura
+    significativa) dai piani inclinati come rampe o falde di copertura (curvatura ~ 0). curvature_radius deve essere proporzionale
+    al raggio della volta: troppo piccolo misura solo il rumore superficiale, troppo grande media su elementi diversi.
+
+    '
+  optimizable_parameters:
+  - name: dip_min
+    type: float
+    initial_hint: Abbassare per catturare anche la chiave di volta quasi orizzontale
+    range:
+    - 10.0
+    - 45.0
+    step: 5.0
+  - name: dip_max
+    type: float
+    initial_hint: Alzare per volte ribassate con imposta quasi verticale
+    range:
+    - 55.0
+    - 85.0
+    step: 5.0
+  - name: curvature_min
+    type: float
+    initial_hint: Abbassare per volte ampie (grande raggio di curvatura), alzare per escludere piani inclinati
+    range:
+    - 0.1
+    - 2.0
+    step: 0.1
+  proxy_metric:
+    primary:
+      name: output_point_ratio
+      description: Percentuale di punti classificati come volta/cupola rispetto all'input
+      target: range
+      min: 0.05
+      max: 0.35
+      unit: ratio
+  skip_reason: WF-17 uses RANSAC vault/dome fitting in Python post-processing. The Reflexion loop proxy metric (output_point_ratio
+    on the CC cloud) is no longer meaningful — RANSAC optimises the fitting internally.

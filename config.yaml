@@ -1,0 +1,17 @@
+# =============================================================================
+# config.yaml — Configurazione principale
+# Modifica i path in base alla tua installazione
+# =============================================================================
+
+cloudcompare:
+  executable: "C:/Program Files/CloudCompare/CloudCompare.exe"
+  output_dir: "E:/PYTHON PROJECT/LLM-CloudCompare/Progetto_v1/output"
+
+ollama:
+  model: "qwen2.5:7b"
+  host: "http://localhost:11434"
+  timeout: 60
+
+app:
+  port: 7860
+  title: "NLP Query Computation v.0.6 beta - Loop Optimisation"

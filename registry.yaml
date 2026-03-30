@@ -1,0 +1,1077 @@
+workflows:
+- id: WF-01
+  name: Confronto multi-temporale C2C
+  description: 'Registra due nuvole di punti acquisite in epoche diverse tramite ICP, calcola le distanze Cloud-to-Cloud,
+    filtra i punti che superano una soglia di deviazione e salva la nuvola colorata con le statistiche. Applicazione tipica:
+    monitoraggio del degrado di facciate storiche.
+
+    '
+  intent_keywords:
+  - confronto
+  - multi-temporale
+  - degrado
+  - variazione
+  - cambiamento
+  - differenza
+  - C2C
+  - cloud to cloud
+  - monitoraggio
+  - deviazione temporale
+  - epoca
+  - compare
+  - comparison
+  - temporal
+  - change detection
+  - monitoring
+  - multitemporal
+  - C2C distance
+  parameters:
+  - name: cloud_reference
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti di riferimento (epoca T0)
+    llm_visible: true
+  - name: cloud_compared
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da confrontare (epoca T1)
+    llm_visible: true
+  - name: max_distance
+    type: float
+    required: false
+    default: 0.05
+    description: Distanza massima in metri per il calcolo C2C
+    llm_visible: true
+  - name: icp_iterations
+    type: int
+    required: false
+    default: 50
+    description: Numero massimo di iterazioni per la registrazione ICP
+    llm_visible: true
+  - name: filter_threshold
+    type: float
+    required: false
+    default: 0.02
+    description: Soglia in metri oltre la quale un punto è considerato variato
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_reference}"
+  - -O "{cloud_compared}"
+  - -ICP -OVERLAP 80 -ITER {icp_iterations} -RANDOM_SAMPLING_LIMIT 50000
+  - -C2C_DIST -MAX_DIST {max_distance}
+  - -REMOVE_CLOUD 0
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola completa con scalar field delle distanze C2C (0 = invariato, alto = cambiato)
+- id: WF-02
+  name: Estrazione sezione
+  description: 'Estrae una sezione orizzontale o verticale dalla nuvola di punti a una quota definita, con una tolleranza
+    di taglio specificata. Produce un profilo esportabile per la documentazione metrica di manufatti architettonici.
+
+    '
+  intent_keywords:
+  - sezione
+  - pianta
+  - prospetto
+  - taglio
+  - quota
+  - profilo
+  - estrazione sezione
+  - piano di taglio
+  - section
+  - cross section
+  - slice
+  - elevation cut
+  - plan view
+  - cut at elevation
+  - extract section
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da sezionare
+    llm_visible: true
+  - name: axis
+    type: string
+    required: false
+    default: Z
+    description: 'Asse di taglio: Z per pianta, X o Y per sezione verticale'
+    allowed_values:
+    - X
+    - Y
+    - Z
+    llm_visible: true
+  - name: cut_position
+    type: float
+    required: true
+    description: 'Elevation of the section RELATIVE to the lowest point of the cloud (Z = 0 = floor / lowest detected point).
+      Example: 1.5 means 1.5 m above the lowest point.'
+    llm_visible: true
+  - name: thickness
+    type: float
+    required: false
+    default: 0.05
+    description: Thickness of the slice in metres (default 0.05 = 5 cm). Increased automatically if the section is non-compliant.
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -COORD_TO_SF {axis}
+  - -FILTER_SF {cut_min} {cut_max}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola dei punti appartenenti alla slice estratta lungo l'asse scelto
+- id: WF-03
+  name: Quality check densità
+  description: 'Calcola la densità locale della nuvola di punti e identifica le zone al di sotto di una soglia minima accettabile.
+    Risponde alle esigenze di verifica metrica del rilievo digitale secondo le specifiche normative (UNI 11182, GeRMA).
+
+    '
+  intent_keywords:
+  - quality
+  - density check
+  - densità
+  - verifica densità
+  - quality check
+  - gap
+  - lacuna
+  - campionamento
+  - acquisizione
+  - norma
+  - conformità
+  - copertura acquisizione
+  - punti per metro
+  - soglia densità
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: density_radius
+    type: float
+    required: false
+    default: 0.1
+    description: Raggio in metri per il calcolo della densità locale
+    llm_visible: true
+  - name: min_density
+    type: float
+    required: false
+    default: 100.0
+    description: Densità minima accettabile in punti/m²
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -DENSITY {density_radius} -TYPE SURFACE
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola completa con scalar field della densità di superficie (punti/m²)
+- id: WF-04
+  name: Segmentazione piani verticali
+  description: 'Calcola le normali della nuvola di punti, converte i vettori normali in campi scalari di inclinazione (dip)
+    e seleziona i punti le cui normali sono prevalentemente orizzontali, ovvero appartenenti a superfici verticali come pareti,
+    facciate e colonne. Applicazione tipica: estrazione automatica delle superfici architettoniche verticali per analisi geometrica
+    e documentazione.
+
+    '
+  intent_keywords:
+  - parete
+  - pareti
+  - muro
+  - muri
+  - facciata
+  - facciate
+  - superficie verticale
+  - superfici verticali
+  - piano verticale
+  - piani verticali
+  - segmentazione verticale
+  - estrazione pareti
+  - estrai muri
+  - estrai pareti
+  - muro portante
+  - pareti interne
+  - wall
+  - walls
+  - vertical plane
+  - vertical planes
+  - vertical surface
+  - vertical surfaces
+  - vertical segmentation
+  - flat wall
+  - planar wall
+  - segment walls
+  - extract walls
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: normal_radius
+    type: float
+    required: false
+    default: 0.2
+    description: Raggio in metri per il calcolo delle normali locali
+    llm_visible: false
+  - name: dip_min
+    type: float
+    required: false
+    default: 70.0
+    description: 'Angolo minimo di inclinazione in gradi per considerare una superficie verticale. Le normali di superfici
+      verticali hanno dip vicino a 90°. Valori consigliati: 70-80° per includere superfici quasi verticali.
+
+      '
+    llm_visible: false
+  - name: dip_max
+    type: float
+    required: false
+    default: 90.0
+    description: Angolo massimo di inclinazione in gradi (tipicamente 90°)
+    llm_visible: false
+  - name: sor_neighbors
+    type: int
+    required: false
+    default: 6
+    description: Numero di vicini per il pre-filtro SOR (de-noising prima del calcolo normali)
+    llm_visible: false
+  - name: sor_std_ratio
+    type: float
+    required: false
+    default: 1.0
+    description: Moltiplicatore std per il pre-filtro SOR
+    llm_visible: false
+  - name: min_component_size
+    type: int
+    required: false
+    default: 200
+    description: Numero minimo di punti per considerare una componente connessa come piano valido
+    llm_visible: false
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -SOR {sor_neighbors} {sor_std_ratio}
+  - -OCTREE_NORMALS {normal_radius} -MODEL LS -ORIENT PLUS_Z
+  - -NORMALS_TO_DIP
+  - -REMOVE_SF 1
+  - -FILTER_SF {dip_min} {dip_max}
+  - -REMOVE_CLOUD 1
+  - -OUTPUT_CLOUD_FMT LAS
+  - -EXTRACT_CC {min_component_size}
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Piani verticali continui (componenti connesse con Dip in [dip_min, dip_max])
+- id: WF-05
+  name: Sottocampionamento spaziale
+  description: 'Riduce la densità della nuvola di punti applicando un sottocampionamento spaziale con passo minimo configurabile.
+    Garantisce una distribuzione uniforme dei punti residui, essenziale prima di elaborazioni costose su nuvole ad alta densità
+    (scanner phase-based, fotogrammetria ravvicinata). Documentato come pre-processing esplicito nelle linee guida GeRMA.
+
+    '
+  intent_keywords:
+  - sottocampionamento
+  - decimazione
+  - riduzione punti
+  - subsampling
+  - passo minimo
+  - semplificazione
+  - alleggerimento
+  - filtro spaziale
+  - spatial subsampling
+  - point reduction
+  - decimate
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da sottocampionare
+    llm_visible: true
+  - name: spatial_step
+    type: float
+    required: false
+    default: 0.05
+    description: Distanza minima in metri tra due punti nel risultato
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -SS SPATIAL {spatial_step}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola sottocampionata con passo spaziale uniforme
+- id: WF-06
+  name: Filtro outlier statistico SOR
+  description: 'Applica il filtro Statistical Outlier Removal (SOR) per rimuovere i punti la cui distanza media dai vicini
+    si discosta significativamente dalla distribuzione statistica globale. Standardizza il pre-processing nei workflow di
+    ricerca riproducibili, richiesto prima di analisi metriche accurate su nuvole acquisite con strumenti terrestri.
+
+    '
+  intent_keywords:
+  - outlier
+  - rumore
+  - pulizia
+  - SOR
+  - statistico
+  - filtro
+  - punti isolati
+  - denoising
+  - rimozione rumore
+  - cleaning
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da filtrare
+    llm_visible: true
+  - name: neighbors
+    type: int
+    required: false
+    default: 6
+    description: Numero di vicini da considerare per il calcolo statistico
+    llm_visible: true
+  - name: std_ratio
+    type: float
+    required: false
+    default: 1.0
+    description: 'Moltiplicatore della deviazione standard: punti oltre questa soglia vengono rimossi'
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -SOR {neighbors} {std_ratio}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola filtrata senza outlier statistici
+- id: WF-07
+  name: Allineamento e merge multi-scansione
+  description: 'Registra due nuvole di punti provenienti da stazioni di acquisizione diverse usando l''algoritmo Iterative
+    Closest Point (ICP), poi le unisce in un''unica nuvola coerente. Applicazione tipica: consolidamento di scansioni LiDAR
+    terrestri di un edificio complesso dove le singole stazioni hanno una sovrapposizione parziale.
+
+    '
+  intent_keywords:
+  - allineamento
+  - registrazione
+  - merge
+  - unione
+  - ICP
+  - multi-scansione
+  - stazione
+  - fusione
+  - coregistrazione
+  - consolidamento
+  parameters:
+  - name: cloud_reference
+    type: path
+    required: true
+    description: Nuvola di riferimento (sistema di coordinate target)
+    llm_visible: true
+  - name: cloud_to_align
+    type: path
+    required: true
+    description: Nuvola da allineare alla nuvola di riferimento
+    llm_visible: true
+  - name: overlap
+    type: float
+    required: false
+    default: 50.0
+    description: Percentuale di sovrapposizione stimata tra le due nuvole (10-100)
+    llm_visible: true
+  - name: icp_iterations
+    type: int
+    required: false
+    default: 100
+    description: Numero massimo di iterazioni ICP
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_reference}"
+  - -O "{cloud_to_align}"
+  - -ICP -OVERLAP {overlap} -ITER {icp_iterations} -RANDOM_SAMPLING_LIMIT 20000
+  - -REMOVE_CLOUD 0
+  - -REMOVE_CLOUD 0
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola unificata risultante dalla registrazione ICP e fusione
+- id: WF-08
+  name: Calcolo rugosità superficiale
+  description: 'Calcola la rugosità locale come deviazione dei punti rispetto al piano locale adattivo, producendo un campo
+    scalare che mappa la micro-variazione geometrica della superficie. La rugosità è un indicatore diretto dello stato conservativo
+    delle superfici lapidee e intonacate, correlabile a dati di degrado visivo nella diagnostica del patrimonio costruito.
+
+    '
+  intent_keywords:
+  - rugosità
+  - roughness
+  - micro variazione
+  - stato conservativo
+  - superficie
+  - irregolarità
+  - texture geometrica
+  - degrado superficiale
+  - diagnostica
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: roughness_radius
+    type: float
+    required: false
+    default: 0.05
+    description: Raggio in metri per il calcolo della rugosità locale
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -ROUGHNESS {roughness_radius}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola con scalar field della rugosità locale
+- id: WF-09
+  name: Calcolo curvatura
+  description: 'Calcola la curvatura gaussiana o media della nuvola di punti, identificando zone piatte, convesse e concave.
+    Applicazione tipica: distinzione tra superfici piane e superfici curve (volte, absidi, cupole) nella documentazione di
+    architettura storica, base per la comprensione tipologica e morfologica dei manufatti.
+
+    '
+  intent_keywords:
+  - curvatura
+  - curvature
+  - gaussiana
+  - gaussian
+  - mean curvature
+  - curvatura media
+  - curvatura gaussiana
+  - variazione geometrica
+  - morfologia
+  - forma superficiale
+  - surface curvature
+  - convesso
+  - convex
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: curvature_type
+    type: string
+    required: false
+    default: MEAN
+    description: Type of curvature to compute. Only MEAN (mean curvature) is supported by CloudCompare CLI (-CURV MEAN). Gaussian
+      curvature requires the GUI.
+    allowed_values:
+    - MEAN
+    llm_visible: true
+  - name: curvature_radius
+    type: float
+    required: false
+    default: 0.1
+    description: Raggio in metri per il calcolo della curvatura locale
+    llm_visible: false
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -CURV {curvature_type} {curvature_radius}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola con scalar field della curvatura
+- id: WF-10
+  name: Feature geometriche multiscala
+  description: 'Calcola simultaneamente più descrittori geometrici locali: planarità, sfericità, linearità e anisotropia a
+    un raggio definito. Produce un set di campi scalari utilizzabili come input per pipeline di classificazione supervisionata
+    o non supervisionata degli elementi architettonici. Fondamentale per workflow HBIM di segmentazione semantica automatica.
+
+    '
+  intent_keywords:
+  - feature
+  - descrittori
+  - planarity
+  - sphericity
+  - linearity
+  - anisotropy
+  - sfericità
+  - linearità
+  - anisotropia
+  - classificazione automatica
+  - segmentazione semantica
+  - HBIM
+  - machine learning
+  - attributi geometrici
+  - multiscale features
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: feature_radius
+    type: float
+    required: false
+    default: 0.2
+    description: Raggio in metri per il calcolo dei descrittori locali
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -FEATURE PLANARITY {feature_radius}
+  - -FEATURE SPHERICITY {feature_radius}
+  - -FEATURE LINEARITY {feature_radius}
+  - -FEATURE ANISOTROPY {feature_radius}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola con scalar fields di planarità, sfericità, linearità, anisotropia
+- id: WF-11
+  name: Verifica Scan-to-BIM (C2M)
+  description: 'Calcola le distanze tra la nuvola di punti reale e una mesh derivata da modello BIM (esportata come OBJ o
+    PLY). Produce una mappa cromatica delle deviazioni che quantifica dove il modello BIM si discosta dalla geometria reale
+    rilevata. Risponde alle specifiche di accuratezza USIBD Level of Accuracy e PAS 1192 per la verifica BIM.
+
+    '
+  intent_keywords:
+  - BIM
+  - scan to BIM
+  - mesh
+  - modello
+  - verifica BIM
+  - accuratezza BIM
+  - deviazione BIM
+  - cloud to mesh
+  - C2M
+  - confronto modello
+  - LOA
+  - IFC
+  - scan-to-BIM
+  - BIM verification
+  - model accuracy
+  - mesh comparison
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti rilevata
+    llm_visible: true
+  - name: mesh_input
+    type: path
+    required: true
+    description: Percorso alla mesh del modello BIM (formato OBJ o PLY)
+    llm_visible: true
+  - name: max_distance
+    type: float
+    required: false
+    default: 0.1
+    description: Distanza massima in metri per il calcolo C2M
+    llm_visible: true
+  - name: filter_threshold
+    type: float
+    required: false
+    default: 0.05
+    description: Soglia in metri per evidenziare le deviazioni significative
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -O "{mesh_input}"
+  - -C2M_DIST -MAX_DIST {max_distance}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola completa con scalar field delle distanze dalla mesh BIM
+- id: WF-12
+  name: Segmentazione piani orizzontali
+  description: 'Calcola le normali della nuvola, converte in campi scalari di inclinazione e seleziona i punti le cui normali
+    sono prevalentemente verticali, ovvero appartenenti a superfici orizzontali come pavimenti, solai, piani di calpestio
+    e coperture piane. Complementare a WF-04.
+
+    '
+  intent_keywords:
+  - orizzontale
+  - pavimento
+  - solaio
+  - piano orizzontale
+  - soffitto piano
+  - piani di calpestio
+  - superficie piana orizzontale
+  - floor
+  - slab
+  - flat ceiling
+  - horizontal planes
+  - horizontal segmentation
+  - horizontal surface
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: normal_radius
+    type: float
+    required: false
+    default: 0.2
+    description: Raggio in metri per il calcolo delle normali locali
+    llm_visible: false
+  - name: dip_max
+    type: float
+    required: false
+    default: 20.0
+    description: Angolo massimo di inclinazione in gradi per considerare orizzontale (0=perfettamente orizzontale)
+    llm_visible: false
+  - name: sor_neighbors
+    type: int
+    required: false
+    default: 6
+    description: Numero di vicini per il pre-filtro SOR
+    llm_visible: false
+  - name: sor_std_ratio
+    type: float
+    required: false
+    default: 1.0
+    description: Moltiplicatore std per il pre-filtro SOR
+    llm_visible: false
+  - name: min_component_size
+    type: int
+    required: false
+    default: 200
+    description: Numero minimo di punti per considerare una componente connessa valida
+    llm_visible: false
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -SOR {sor_neighbors} {sor_std_ratio}
+  - -OCTREE_NORMALS {normal_radius} -MODEL LS -ORIENT PLUS_Z
+  - -NORMALS_TO_DIP
+  - -REMOVE_SF 1
+  - -FILTER_SF 0 {dip_max}
+  - -REMOVE_CLOUD 1
+  - -OUTPUT_CLOUD_FMT LAS
+  - -EXTRACT_CC {min_component_size}
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Piani orizzontali continui (Dip < dip_max, componenti connesse filtrate)
+- id: WF-13
+  name: Rasterizzazione 2.5D
+  description: 'Proietta la nuvola su una griglia regolare e genera un modello raster delle altezze (DTM/DSM-like) o della
+    densità proiettata. Produce il ponte tra la nuvola di punti e i formati raster usati nei GIS e nella cartografia del patrimonio,
+    permettendo di generare ortofoto geometriche e modelli di elevazione direttamente da prompt.
+
+    '
+  intent_keywords:
+  - raster
+  - griglia
+  - DTM
+  - DSM
+  - modello di elevazione
+  - ortofoto
+  - GIS
+  - proiezione
+  - mappa altimetrica
+  - rasterize
+  - rasterizzazione
+  - elevation model
+  - height map
+  - grid projection
+  - 2.5D
+  - raster grid
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da rasterizzare
+    llm_visible: true
+  - name: grid_step
+    type: float
+    required: false
+    default: 0.05
+    description: Dimensione della cella della griglia in metri
+    llm_visible: true
+  - name: projection_axis
+    type: string
+    required: false
+    default: Z
+    description: 'Asse di proiezione: Z per vista dall''alto, X o Y per proiezione laterale'
+    allowed_values:
+    - X
+    - Y
+    - Z
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -RASTERIZE -GRID_STEP {grid_step} -PROJ AVG_HEIGHT -SF_PROJ AVG -OUTPUT_CLOUD
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Griglia raster proiettata come nuvola regolare
+- id: WF-14
+  name: Calcolo momenti geometrici
+  description: 'Calcola i momenti geometrici del primo ordine per ogni punto della nuvola in un intorno sferico di raggio
+    definito. I momenti descrivono la distribuzione locale della massa di punti e sono utilizzati come descrittori per la
+    classificazione automatica e la caratterizzazione di elementi architettonici complessi.
+
+    '
+  intent_keywords:
+  - momento
+  - momento geometrico
+  - distribuzione
+  - descrittore
+  - forma locale
+  - classificazione avanzata
+  - moment
+  - analisi statistica locale
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: moment_radius
+    type: float
+    required: false
+    default: 0.15
+    description: Raggio in metri per il calcolo del momento locale
+    llm_visible: true
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -MOMENT {moment_radius}
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola con scalar field del momento geometrico del primo ordine
+- id: WF-15
+  name: Mappa orientamento superfici (normali → HSV)
+  description: 'Calcola le normali della nuvola di punti e le converte in colori HSV, producendo una visualizzazione cromatica
+    dell''orientamento superficiale. Ogni direzione nello spazio corrisponde a un colore distinto, rendendo immediatamente
+    leggibile la distribuzione degli orientamenti delle superfici architettoniche. Utile per ispezione visiva rapida e comunicazione
+    scientifica dei risultati.
+
+    '
+  intent_keywords:
+  - orientamento normali
+  - normal orientation
+  - colore normali
+  - HSV
+  - visualizzazione normali
+  - mappa cromatica normali
+  - direzione superfici
+  - normal coloring
+  - surface orientation map
+  - normal to HSV
+  - ispezione visiva orientamento
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: normal_radius
+    type: float
+    required: false
+    default: 0.2
+    description: Raggio in metri per il calcolo delle normali locali
+    llm_visible: false
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -OCTREE_NORMALS {normal_radius} -MODEL LS -ORIENT PLUS_Z
+  - -NORMALS_TO_HSV
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Nuvola con colori RGB derivati dall'orientamento delle normali (HSV)
+- id: WF-16
+  name: Segmentazione colonne (superfici cilindriche)
+  description: 'Rileva superfici cilindriche verticali (colonne, pilastri) con pipeline a due stadi:
+
+    (1) CloudCompare CLI: SOR → normali → filtro Dip [65°-90°] per pre-selezionare tutte le superfici verticali. Il filtro
+    curvatura NON viene applicato qui perché produce un cloud vuoto se non ci sono colonne, causando returncode 1.
+
+    (2) Python RANSAC: DBSCAN clustering XY + circle fitting + filtri di validazione (arc coverage ≥ 60°, compattezza radiale
+    ≤ 0.35) discriminano le colonne cilindriche dalle pareti piatte senza dipendere da soglie di curvatura.'
+  intent_keywords:
+  - colonna
+  - pilastro
+  - pilone
+  - colonnato
+  - portico
+  - loggia
+  - column
+  - columns
+  - pillar
+  - pier
+  - cylindrical surface
+  - superficie cilindrica
+  - fusto colonna
+  - circular column
+  - cylindrical segmentation
+  - vertical cylinder
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: normal_radius
+    type: float
+    required: false
+    default: 0.15
+    description: Raggio in metri per il calcolo delle normali (più fine di WF-04 per catturare la curvatura locale)
+    llm_visible: false
+  - name: dip_min
+    type: float
+    required: false
+    default: 65.0
+    description: Angolo minimo Dip per pre-selezionare superfici verticali (pareti + colonne)
+    llm_visible: false
+  - name: curvature_radius
+    type: float
+    required: false
+    default: 0.15
+    description: Raggio in metri per il calcolo della curvatura media (deve essere <= raggio colonna stimato)
+    llm_visible: false
+  - name: curvature_min
+    type: float
+    required: false
+    default: 1.5
+    description: 'Soglia minima curvatura media in m-1. Regola: curvature_min ≈ 1/raggio_max_colonna. Colonna r=0.30m → curvatura
+      ≈ 3.3 m-1. Default 1.5 cattura colonne fino a r=0.65m.
+
+      '
+    llm_visible: false
+  - name: sor_neighbors
+    type: int
+    required: false
+    default: 6
+    description: Vicini per il pre-filtro SOR
+    llm_visible: false
+  - name: sor_std_ratio
+    type: float
+    required: false
+    default: 1.0
+    description: Moltiplicatore std per il pre-filtro SOR
+    llm_visible: false
+  - name: min_component_size
+    type: int
+    required: false
+    default: 150
+    description: Numero minimo di punti per componente connessa valida
+    llm_visible: false
+  - name: ransac_threshold
+    type: float
+    required: false
+    default: 0.03
+    llm_visible: false
+    description: RANSAC inlier distance threshold in metres. Smaller = stricter fit.
+  - name: min_inliers
+    type: int
+    required: false
+    default: 100
+    llm_visible: false
+    description: Minimum inlier points to accept a cylinder as a valid column.
+  - name: min_radius
+    type: float
+    required: false
+    default: 0.05
+    llm_visible: false
+    description: Minimum column radius in metres. Smaller fits discarded as noise.
+  - name: max_radius
+    type: float
+    required: false
+    default: 1.5
+    llm_visible: false
+    description: Maximum column radius in metres.
+  - name: max_columns
+    type: int
+    required: false
+    default: 30
+    llm_visible: false
+    description: Maximum number of columns to detect in one run.
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -SOR {sor_neighbors} {sor_std_ratio}
+  - -OCTREE_NORMALS {normal_radius} -MODEL LS -ORIENT PLUS_Z
+  - -NORMALS_TO_DIP
+  - -REMOVE_SF 1
+  - -FILTER_SF {dip_min} 90
+  - -REMOVE_CLOUD 1
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Superfici cilindriche verticali (colonne, pilastri) filtrate per Dip e curvatura
+- id: WF-17
+  name: Segmentazione volte e cupole
+  description: 'Rileva superfici curve overhead (volte a botte, crociere, cupole, absidi) con pipeline a due stadi: (1) CloudCompare
+    CLI filtra i punti con Dip 25-75° e curvatura significativa; (2) Python pyransac3d classifica ogni elemento come cupola
+    (RANSAC Sphere 3D) o volta a botte (RANSAC Circle 2D sulla proiezione XZ), labellando ogni punto con un vault_id univoco
+    e un campo shape_type (1=cupola, 2=volta a botte).'
+  intent_keywords:
+  - volta
+  - cupola
+  - abside
+  - crociera
+  - intradosso
+  - vault
+  - dome
+  - barrel vault
+  - cross vault
+  - apse
+  - volta a botte
+  - volta a crociera
+  - soffitto curvo
+  - curved ceiling
+  - concavo
+  - curvo overhead
+  - pennacchio
+  - curved surface overhead
+  parameters:
+  - name: cloud_input
+    type: path
+    required: true
+    description: Percorso alla nuvola di punti da analizzare
+    llm_visible: true
+  - name: normal_radius
+    type: float
+    required: false
+    default: 0.2
+    description: Raggio in metri per il calcolo delle normali
+    llm_visible: false
+  - name: dip_min
+    type: float
+    required: false
+    default: 25.0
+    description: Angolo minimo Dip in gradi — esclude i pavimenti (Dip < 25°)
+    llm_visible: false
+  - name: dip_max
+    type: float
+    required: false
+    default: 75.0
+    description: Angolo massimo Dip in gradi — esclude le pareti verticali (Dip > 75°)
+    llm_visible: false
+  - name: curvature_radius
+    type: float
+    required: false
+    default: 0.3
+    description: Raggio in metri per il calcolo della curvatura (proporzionale al raggio della volta attesa)
+    llm_visible: false
+  - name: curvature_min
+    type: float
+    required: false
+    default: 0.3
+    description: 'Soglia minima curvatura media in m-1. Regola: ≈ 1/(3*raggio_volta). Volta r=2m → curvatura ≈ 0.5 m-1. Default
+      0.30 cattura anche volte molto ampie.
+
+      '
+    llm_visible: false
+  - name: sor_neighbors
+    type: int
+    required: false
+    default: 6
+    description: Vicini per il pre-filtro SOR
+    llm_visible: false
+  - name: sor_std_ratio
+    type: float
+    required: false
+    default: 1.0
+    description: Moltiplicatore std per il pre-filtro SOR
+    llm_visible: false
+  - name: min_component_size
+    type: int
+    required: false
+    default: 300
+    description: Numero minimo di punti per componente connessa (le volte sono superfici estese)
+    llm_visible: false
+  - name: ransac_threshold
+    type: float
+    required: false
+    default: 0.05
+    llm_visible: false
+    description: RANSAC distance threshold in metres (vault surfaces, more tolerant than columns)
+  - name: min_inliers
+    type: int
+    required: false
+    default: 150
+    llm_visible: false
+    description: Minimum inlier points to accept a dome or vault fit
+  - name: dome_min_radius
+    type: float
+    required: false
+    default: 0.5
+    llm_visible: false
+    description: Minimum dome radius in metres
+  - name: dome_max_radius
+    type: float
+    required: false
+    default: 15.0
+    llm_visible: false
+    description: Maximum dome radius in metres
+  - name: barrel_min_radius
+    type: float
+    required: false
+    default: 0.5
+    llm_visible: false
+    description: Minimum barrel vault radius in metres
+  - name: barrel_max_radius
+    type: float
+    required: false
+    default: 15.0
+    llm_visible: false
+    description: Maximum barrel vault radius in metres
+  - name: barrel_min_arc
+    type: float
+    required: false
+    default: 45.0
+    llm_visible: false
+    description: Minimum arc span in degrees (upper semicircle) to accept a barrel vault
+  - name: max_vault_elements
+    type: int
+    required: false
+    default: 20
+    llm_visible: false
+    description: Maximum number of vault/dome elements to detect
+  cli_template:
+  - -SILENT
+  - -O "{cloud_input}"
+  - -SOR {sor_neighbors} {sor_std_ratio}
+  - -OCTREE_NORMALS {normal_radius} -MODEL LS -ORIENT PLUS_Z
+  - -NORMALS_TO_DIP
+  - -REMOVE_SF 1
+  - -FILTER_SF {dip_min} {dip_max}
+  - -REMOVE_CLOUD 1
+  - -CURV MEAN {curvature_radius}
+  - -FILTER_SF {curvature_min} 9999
+  - -REMOVE_CLOUD 1
+  - -OUTPUT_CLOUD_FMT LAS
+  - -SAVE_CLOUDS
+  output_files:
+  - type: cloud
+    description: Superfici curve overhead (volte, cupole, absidi) filtrate per Dip intermedio e curvatura
