@@ -126,8 +126,6 @@ Reflexion3D: a Human-in-the-Loop Semantic Framework for Computational Processing
 
 ## Authors
 
-Valeria Cera
-Università degli Studi di Napoli Federico II
+Valeria Cera (Università degli Studi di Napoli Federico II)
 
-Riccardo Tavolare
-Politecnico di Bari
+Riccardo Tavolare (Politecnico di Bari)
